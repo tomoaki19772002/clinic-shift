@@ -18,6 +18,8 @@ type Role =
   | "診察"
   | "レンズ"
   | "リカバリー"
+  | "シュライバー①補助"
+  | "直/有"
   | "休"
   | "有休"
   | "";
@@ -86,6 +88,8 @@ const ROLE_SHORT: Record<string, string> = {
   "診察":          "診",
   "レンズ":        "Le",
   "リカバリー":    "Rc",
+  "シュライバー①補助": "①補",
+  "直/有":         "直/有",
   "有休":          "有",
 };
 
@@ -102,6 +106,8 @@ const ROLE_CLS: Record<string, string> = {
   診察:          "bg-teal-100 text-teal-700",
   レンズ:        "bg-cyan-100 text-cyan-700",
   リカバリー:    "bg-lime-100 text-lime-800",
+  "シュライバー①補助": "bg-fuchsia-100 text-fuchsia-700",
+  "直/有":       "bg-yellow-100 text-yellow-800",
   休:            "bg-gray-100 text-gray-900",
   有休:          "bg-pink-100 text-pink-600",
   "":            "",
@@ -114,7 +120,7 @@ const STAFF: StaffDef[] = [
   // ① ナース
   {
     id: "murata", name: "村田", type: "nurse", group: "①ナース",
-    fulltime: true, skills: ["ナース", "手術"], canWash: false,
+    fulltime: true, skills: ["ナース", "手術", "直/有"], canWash: false,
   },
   {
     id: "hirano", name: "平野", type: "nurse", group: "①ナース",
@@ -144,20 +150,20 @@ const STAFF: StaffDef[] = [
   // ③ 医療事務1
   {
     id: "matsunaga", name: "松永", type: "medical1", group: "③医療事務1",
-    fulltime: true, skills: ["シュライバー①", "シュライバー②", "受付", "検査", "手術補助", "診察"], canWash: false,
+    fulltime: true, skills: ["シュライバー①", "シュライバー②", "シュライバー①補助", "受付", "検査", "手術補助", "診察"], canWash: false,
   },
   {
     id: "kinoshita", name: "木下", type: "medical1", group: "③医療事務1",
-    fulltime: true, skills: ["シュライバー①", "シュライバー②", "受付", "検査", "手術補助", "洗浄", "診察"], canWash: true,
+    fulltime: true, skills: ["シュライバー①", "シュライバー②", "シュライバー①補助", "受付", "検査", "手術補助", "洗浄", "診察"], canWash: true,
   },
   {
     id: "ohama", name: "大濱", type: "medical1", group: "③医療事務1",
-    fulltime: true, skills: ["シュライバー①", "シュライバー②", "受付", "検査", "手術補助", "洗浄", "診察"], canWash: true,
+    fulltime: true, skills: ["シュライバー①", "シュライバー②", "シュライバー①補助", "受付", "検査", "手術補助", "洗浄", "診察"], canWash: true,
   },
   // ④ 医療事務2
   {
     id: "taniguchi", name: "谷口", type: "medical2", group: "④医療事務2",
-    fulltime: true, skills: ["シュライバー①", "シュライバー②", "受付", "手術補助", "診察"], canWash: false,
+    fulltime: true, skills: ["シュライバー①", "シュライバー②", "シュライバー①補助", "受付", "手術補助", "診察"], canWash: false,
   },
   // ⑤ 医療事務3
   {
@@ -177,7 +183,7 @@ const STAFF: StaffDef[] = [
   // ⑦ 医療事務5
   {
     id: "miyamoto", name: "宮本", type: "medical5", group: "⑦医療事務5",
-    fulltime: true, skills: ["診察", "洗浄", "受付", "検査"], canWash: true,
+    fulltime: true, skills: ["診察", "洗浄", "受付", "検査", "シュライバー①", "シュライバー②"], canWash: true,
   },
   // ⑧ 医療事務6
   {
@@ -1035,9 +1041,15 @@ export default function ShiftPage() {
   const [modal, setModal] = useState<{ staffId: string; ds: string; slot: Slot } | null>(null);
   const [prefOff, setPrefOff] = useState<PrefOff>({});
   const [prefMode, setPrefMode] = useState(false);
-  const [paidLeave, setPaidLeave] = useState<Record<string, string>>(() => {
+  // 有休残: 月ごとに保持（未編集の月は従来の共通値をフォールバック表示）
+  const [paidLeaveLegacy] = useState<Record<string, string>>(() => {
     try { return JSON.parse(localStorage.getItem("paidLeave") ?? "{}") as Record<string, string>; } catch { return {}; }
   });
+  const [paidLeaveByMonth, setPaidLeaveByMonth] = useState<Record<string, Record<string, string>>>(() => {
+    try { return JSON.parse(localStorage.getItem("paidLeaveByMonth") ?? "{}") as Record<string, Record<string, string>>; } catch { return {}; }
+  });
+  const ymKey = `${year}-${String(month).padStart(2, "0")}`;
+  const paidLeave: Record<string, string> = { ...paidLeaveLegacy, ...(paidLeaveByMonth[ymKey] ?? {}) };
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showWarns, setShowWarns] = useState(false);
   const [clinicHolidays, setClinicHolidays] = useState<Set<string>>(() => {
@@ -1079,9 +1091,9 @@ export default function ShiftPage() {
   }
 
   function handlePaidLeaveChange(staffId: string, value: string) {
-    const next = { ...paidLeave, [staffId]: value };
-    setPaidLeave(next);
-    try { localStorage.setItem("paidLeave", JSON.stringify(next)); } catch {}
+    const next = { ...paidLeaveByMonth, [ymKey]: { ...(paidLeaveByMonth[ymKey] ?? {}), [staffId]: value } };
+    setPaidLeaveByMonth(next);
+    try { localStorage.setItem("paidLeaveByMonth", JSON.stringify(next)); } catch {}
   }
 
   function handleGenerate() {
